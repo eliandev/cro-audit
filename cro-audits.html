@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CRO Audits — Diagnóstico de conversión para Shopify</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#eef2f6; --surface:#ffffff; --surface-2:#f7f9fb;
+    --ink:#14202c; --ink-soft:#5a6b7b; --ink-mute:#8a99a8;
+    --line:#e2e8ef; --line-2:#eef2f6;
+    --primary:#0d9488; --primary-dark:#0f766e; --primary-soft:#d7f0ec;
+    --critical:#e5484d; --critical-soft:#fdecec;
+    --warn:#e08a24; --warn-soft:#fbf0dd;
+    --good:#22a06b; --good-soft:#e3f5ec;
+    --fd:"Space Grotesk",system-ui,sans-serif; --fb:"Inter",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--fb);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased;line-height:1.5}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  button{font-family:var(--fb);cursor:pointer}
+  .mono-num{font-family:var(--fd);font-variant-numeric:tabular-nums}
+
+  /* TOPBAR */
+  .top{position:sticky;top:0;z-index:20;background:rgba(238,242,246,.9);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .top-in{max-width:1080px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--fd);font-weight:700;font-size:17px;color:var(--ink)}
+  .brand .pulse{width:30px;height:30px;border-radius:8px;background:var(--primary);display:grid;place-items:center;color:#fff}
+  .brand .pulse svg{width:18px;height:18px}
+  .top-right{display:flex;align-items:center;gap:10px}
+  .lang{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-weight:600;font-size:13px;color:var(--ink)}
+  .lang:hover{background:var(--surface-2)}
+  .btn{border:none;border-radius:10px;background:var(--primary);color:#fff;font-weight:600;font-size:14px;padding:11px 18px;transition:background .15s,transform .05s}
+  .btn:hover{background:var(--primary-dark)} .btn:active{transform:translateY(1px)}
+  .btn.ghost{background:transparent;color:var(--primary);border:1px solid var(--primary)}
+  .btn.ghost:hover{background:var(--primary-soft)}
+  .btn.dark{background:var(--ink)} .btn.dark:hover{background:#0b1620}
+
+  .screen{display:none;animation:fade .3s ease}
+  .screen.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* INPUT SCREEN */
+  .hero{text-align:center;padding:64px 0 40px}
+  .kicker{display:inline-flex;align-items:center;gap:7px;background:var(--primary-soft);color:var(--primary-dark);font-weight:600;font-size:12.5px;padding:6px 13px;border-radius:999px;margin-bottom:20px}
+  .hero h1{font-family:var(--fd);font-weight:700;font-size:clamp(30px,5.2vw,46px);line-height:1.05;letter-spacing:-.5px}
+  .hero p{color:var(--ink-soft);font-size:clamp(15px,2vw,18px);margin:16px auto 0;max-width:52ch}
+  .urlbox{max-width:560px;margin:30px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;gap:8px;box-shadow:0 18px 40px -28px rgba(20,32,44,.4)}
+  .urlbox input{flex:1;border:none;outline:none;font-size:15px;padding:12px 14px;background:transparent;color:var(--ink);font-family:var(--fb)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+  .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 13px;font-size:13px;color:var(--ink-soft)}
+  .chip:hover{border-color:var(--primary);color:var(--primary-dark)}
+  .trust{display:flex;flex-wrap:wrap;gap:8px 26px;justify-content:center;margin-top:34px;color:var(--ink-mute);font-size:13px}
+  .trust span{display:inline-flex;align-items:center;gap:7px}
+  .trust svg{width:15px;height:15px;color:var(--good)}
+
+  /* SCAN SCREEN */
+  .scan{max-width:560px;margin:0 auto;padding:60px 0}
+  .scan-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:30px 26px;box-shadow:0 18px 44px -30px rgba(20,32,44,.45)}
+  .scan-target{font-size:13px;color:var(--ink-soft);text-align:center;margin-bottom:6px}
+  .scan-target b{color:var(--ink)}
+  .scan h2{font-family:var(--fd);text-align:center;font-size:22px;margin-bottom:22px}
+  .scan-list{display:flex;flex-direction:column;gap:2px}
+  .scan-item{display:flex;align-items:center;gap:13px;padding:12px 8px;border-bottom:1px solid var(--line-2);opacity:.4;transition:opacity .3s}
+  .scan-item:last-child{border-bottom:none}
+  .scan-item.active{opacity:1}
+  .scan-item.done{opacity:1}
+  .si-ico{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:0 0 auto;transition:.2s}
+  .si-ico svg{width:14px;height:14px}
+  .scan-item.active .si-ico{border-color:var(--primary);border-top-color:transparent;animation:spin .7s linear infinite}
+  .scan-item.done .si-ico{border-color:var(--good);background:var(--good);color:#fff}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .si-label{flex:1;font-size:14.5px;font-weight:500}
+  .si-status{font-size:12px;color:var(--ink-mute)}
+  .scan-bar{height:6px;background:var(--line-2);border-radius:999px;margin-top:22px;overflow:hidden}
+  .scan-bar span{display:block;height:100%;width:0;background:var(--primary);transition:width .4s ease}
+
+  /* RESULTS */
+  .results{padding:34px 0 60px}
+  .res-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+  .res-head .rh-l .site{font-size:13px;color:var(--ink-soft)}
+  .res-head .rh-l h2{font-family:var(--fd);font-size:26px;margin-top:2px}
+  .grid{display:grid;grid-template-columns:1fr;gap:18px}
+  @media(min-width:840px){.grid{grid-template-columns:320px 1fr}}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .score-card{text-align:center;display:flex;flex-direction:column;align-items:center}
+  .gauge{position:relative;width:190px;height:190px}
+  .gauge .val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .num{font-family:var(--fd);font-weight:700;font-size:52px;line-height:1}
+  .gauge .of{font-size:13px;color:var(--ink-mute);margin-top:2px}
+  .score-verdict{margin-top:8px;font-weight:600;font-size:15px}
+  .score-sub{font-size:13px;color:var(--ink-soft);margin-top:6px;max-width:26ch}
+  .cats{display:flex;flex-direction:column;gap:14px}
+  .cat{}
+  .cat-top{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px}
+  .cat-top b{font-weight:600}
+  .cat-top .cscore{font-family:var(--fd);font-weight:600}
+  .cbar{height:8px;background:var(--line-2);border-radius:999px;overflow:hidden}
+  .cbar span{display:block;height:100%;border-radius:999px;transition:width .8s ease}
+
+  .sec-title{font-family:var(--fd);font-size:18px;margin:30px 0 4px}
+  .sec-sub{font-size:13.5px;color:var(--ink-soft);margin-bottom:16px}
+  .fixes{display:flex;flex-direction:column;gap:12px}
+  .fix{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:14px;transition:.15s;text-align:left;width:100%}
+  .fix:hover{border-color:var(--primary);box-shadow:0 10px 24px -18px rgba(13,148,136,.5)}
+  .sev{width:10px;height:10px;border-radius:50%;flex:0 0 auto}
+  .sev.critical{background:var(--critical)} .sev.warn{background:var(--warn)} .sev.good{background:var(--good)}
+  .fix-main{flex:1}
+  .fix-main .ft{font-weight:600;font-size:15px}
+  .fix-main .fd{font-size:13px;color:var(--ink-soft);margin-top:2px}
+  .tags{display:flex;gap:6px;flex-wrap:wrap}
+  .tag{font-size:11px;font-weight:600;padding:4px 9px;border-radius:6px;white-space:nowrap}
+  .tag.impact{background:var(--primary-soft);color:var(--primary-dark)}
+  .tag.effort{background:var(--surface-2);color:var(--ink-soft);border:1px solid var(--line)}
+  .fix .arr{color:var(--ink-mute);flex:0 0 auto}
+  .res-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+
+  /* DETAIL */
+  .detail{padding:30px 0 60px;max-width:760px;margin:0 auto}
+  .back{display:inline-flex;align-items:center;gap:7px;background:none;border:none;color:var(--ink-soft);font-size:14px;font-weight:500;margin-bottom:18px}
+  .back:hover{color:var(--primary-dark)}
+  .detail h2{font-family:var(--fd);font-size:26px;line-height:1.15}
+  .detail .badges{display:flex;gap:8px;margin:14px 0 22px;flex-wrap:wrap}
+  .dblock{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:14px}
+  .dblock h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--ink-mute);margin-bottom:8px}
+  .dblock p{font-size:15px;color:var(--ink);line-height:1.6}
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.ba{grid-template-columns:1fr}}
+  .ba .col{border-radius:12px;padding:14px}
+  .ba .before{background:var(--critical-soft)} .ba .after{background:var(--good-soft)}
+  .ba .lbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+  .ba .before .lbl{color:var(--critical)} .ba .after .lbl{color:var(--good)}
+  .ba p{font-size:14px}
+  .uplift{display:flex;align-items:center;gap:12px;background:var(--primary-soft);border-radius:12px;padding:16px 18px}
+  .uplift .u-num{font-family:var(--fd);font-weight:700;font-size:30px;color:var(--primary-dark)}
+  .uplift .u-txt{font-size:14px;color:var(--primary-dark)}
+
+  /* PLAN */
+  .plan{padding:30px 0 60px;max-width:760px;margin:0 auto}
+  .plan h2{font-family:var(--fd);font-size:26px}
+  .plan-sub{color:var(--ink-soft);margin:8px 0 20px}
+  .progress{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:20px}
+  .progress-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+  .progress-top .pt-l{font-weight:600}
+  .progress-top .pt-r{font-family:var(--fd);font-weight:700;font-size:20px;color:var(--primary-dark)}
+  .pbar{height:10px;background:var(--line-2);border-radius:999px;overflow:hidden}
+  .pbar span{display:block;height:100%;width:0;background:var(--primary);border-radius:999px;transition:width .4s ease}
+  .task{display:flex;align-items:flex-start;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:10px;cursor:pointer;transition:.15s}
+  .task:hover{border-color:var(--primary)}
+  .task.done{background:var(--surface-2)}
+  .task.done .tk-title{text-decoration:line-through;color:var(--ink-mute)}
+  .check{width:22px;height:22px;border-radius:6px;border:2px solid var(--line);flex:0 0 auto;display:grid;place-items:center;margin-top:1px;transition:.15s}
+  .task.done .check{background:var(--good);border-color:var(--good);color:#fff}
+  .check svg{width:13px;height:13px;opacity:0}
+  .task.done .check svg{opacity:1}
+  .tk-title{font-weight:600;font-size:15px}
+  .tk-meta{font-size:12.5px;color:var(--ink-soft);margin-top:2px}
+  .plan-cta{margin-top:24px;background:var(--ink);border-radius:16px;padding:24px;color:#fff;text-align:center}
+  .plan-cta h3{font-family:var(--fd);font-size:20px}
+  .plan-cta p{color:#b8c4cf;font-size:14px;margin:8px 0 16px}
+
+  /* MODAL */
+  .modal-ov{position:fixed;inset:0;background:rgba(20,32,44,.55);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+  .modal-ov.show{display:flex}
+  .modal{background:var(--surface);border-radius:18px;padding:30px;max-width:400px;text-align:center;animation:fade .25s ease}
+  .modal .m-ico{width:56px;height:56px;border-radius:50%;background:var(--good-soft);color:var(--good);display:grid;place-items:center;margin:0 auto 14px}
+  .modal .m-ico svg{width:28px;height:28px}
+  .modal h3{font-family:var(--fd);font-size:22px}
+  .modal p{color:var(--ink-soft);font-size:14.5px;margin:10px 0 20px}
+
+  .shared-bar{background:var(--ink);color:#fff;font-size:13.5px;text-align:center;padding:11px 44px 11px 16px;position:relative;display:none}
+  .shared-bar.show{display:block}
+  .shared-bar b,.shared-bar span{color:#eaf3f1}
+  .shared-bar .x{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:#9fb0bd;font-size:20px;cursor:pointer;line-height:1}
+  .footnote{text-align:center;color:var(--ink-mute);font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-in">
+    <div class="brand">
+      <span class="pulse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2 6 4-14 2 8h6"/></svg></span>
+      CRO Audits
+    </div>
+    <div class="top-right">
+      <button class="lang" id="langBtn" onclick="toggleLang()">EN</button>
+      <button class="btn ghost" data-i18n="nav_cta" onclick="go('input')">Nuevo diagnóstico</button>
+    </div>
+  </div>
+</div>
+
+<div class="shared-bar" id="sharedBar">📩 <span data-i18n="shared_banner">Alguien compartió este diagnóstico con vos — recorrelo y reaccioná.</span><button class="x" onclick="document.getElementById('sharedBar').classList.remove('show')" aria-label="cerrar">×</button></div>
+
+<!-- SCREEN 1: INPUT -->
+<section class="screen active" id="s-input">
+  <div class="wrap">
+    <div class="hero">
+      <span class="kicker" data-i18n="hero_kicker">◍ Diagnóstico de conversión con IA</span>
+      <h1 data-i18n="hero_title">¿Por qué tu tienda Shopify no convierte?</h1>
+      <p data-i18n="hero_sub">Pegá la URL de tu tienda y en segundos te decimos exactamente qué frena tus ventas — y cómo arreglarlo, ordenado por impacto.</p>
+      <div class="urlbox">
+        <input id="urlInput" type="text" placeholder="https://tutienda.com" />
+        <button class="btn" data-i18n="hero_btn" onclick="startScan()">Diagnosticar</button>
+      </div>
+      <div class="chips">
+        <button class="chip" onclick="fillUrl('vans.sv')">vans.sv</button>
+        <button class="chip" onclick="fillUrl('art-es.shop')">art-es.shop</button>
+        <button class="chip" onclick="fillUrl('mitienda.myshopify.com')">mitienda.myshopify.com</button>
+      </div>
+      <div class="trust">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="trust1">Sin instalar nada</span></span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="trust2">Resultados en segundos</span></span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg><span data-i18n="trust3">Basado en +40 auditorías reales</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREEN 2: SCAN -->
+<section class="screen" id="s-scan">
+  <div class="wrap">
+    <div class="scan">
+      <div class="scan-card">
+        <div class="scan-target"><span data-i18n="scan_analyzing">Analizando</span> <b id="scanTarget">tutienda.com</b></div>
+        <h2 data-i18n="scan_title">Auditando tu tienda…</h2>
+        <div class="scan-list" id="scanList"></div>
+        <div class="scan-bar"><span id="scanBar"></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREEN 3: RESULTS -->
+<section class="screen" id="s-results">
+  <div class="wrap results">
+    <div class="res-head">
+      <div class="rh-l">
+        <div class="site"><span data-i18n="res_diag_for">Diagnóstico para</span> <b id="resTarget">tutienda.com</b></div>
+        <h2 data-i18n="res_title">Reporte de salud de conversión</h2>
+      </div>
+      <button class="btn" data-i18n="res_plan_btn" onclick="go('plan')">Ver plan de acción →</button>
+    </div>
+
+    <div class="grid">
+      <div class="card score-card">
+        <div class="gauge">
+          <svg viewBox="0 0 200 200" width="190" height="190">
+            <circle cx="100" cy="100" r="82" fill="none" stroke="#eef2f6" stroke-width="16"/>
+            <circle id="gaugeArc" cx="100" cy="100" r="82" fill="none" stroke="#e08a24" stroke-width="16" stroke-linecap="round" stroke-dasharray="515" stroke-dashoffset="515" transform="rotate(-90 100 100)"/>
+          </svg>
+          <div class="val"><span class="num mono-num" id="scoreNum">0</span><span class="of">/ 100</span></div>
+        </div>
+        <div class="score-verdict" id="scoreVerdict">—</div>
+        <div class="score-sub" data-i18n="score_sub">Tu tienda tiene buenos cimientos, pero hay fugas de conversión claras y arreglables.</div>
+      </div>
+
+      <div class="card">
+        <div class="sec-sub" style="margin-bottom:16px" data-i18n="cats_title">Salud por área</div>
+        <div class="cats" id="catsList"></div>
+      </div>
+    </div>
+
+    <div class="sec-title" data-i18n="fixes_title">Fugas de conversión detectadas</div>
+    <div class="sec-sub" data-i18n="fixes_sub">Ordenadas por impacto. Tocá una para ver el diagnóstico completo y cómo arreglarla.</div>
+    <div class="fixes" id="fixesList"></div>
+
+    <div class="res-cta">
+      <button class="btn dark" data-i18n="res_cta_audit" onclick="openModal()">Agendar auditoría completa</button>
+      <button class="btn ghost" data-i18n="res_cta_plan" onclick="go('plan')">Ver plan de acción</button>
+      <button class="btn ghost" data-i18n="share_btn" onclick="openShare()">Compartir</button>
+    </div>
+  </div>
+</section>
+
+<!-- SCREEN 4: DETAIL -->
+<section class="screen" id="s-detail">
+  <div class="wrap detail">
+    <button class="back" onclick="go('results')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg><span data-i18n="back">Volver al reporte</span></button>
+    <h2 id="dTitle">—</h2>
+    <div class="badges" id="dBadges"></div>
+    <div class="dblock"><h3 data-i18n="d_problem">El problema</h3><p id="dProblem">—</p></div>
+    <div class="dblock"><h3 data-i18n="d_why">Por qué te cuesta ventas</h3><p id="dWhy">—</p></div>
+    <div class="dblock">
+      <h3 data-i18n="d_fix">La solución</h3><p id="dFix">—</p>
+      <div class="ba" style="margin-top:14px">
+        <div class="col before"><div class="lbl" data-i18n="d_before">Antes</div><p id="dBefore">—</p></div>
+        <div class="col after"><div class="lbl" data-i18n="d_after">Después</div><p id="dAfter">—</p></div>
+      </div>
+    </div>
+    <div class="uplift">
+      <span class="u-num mono-num" id="dUplift">+0%</span>
+      <span class="u-txt" data-i18n="d_uplift">de mejora estimada en conversión al aplicar este fix</span>
+    </div>
+  </div>
+</section>
+
+<!-- SCREEN 5: PLAN -->
+<section class="screen" id="s-plan">
+  <div class="wrap plan">
+    <button class="back" onclick="go('results')"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m15 18-6-6 6-6"/></svg><span data-i18n="back">Volver al reporte</span></button>
+    <h2 data-i18n="plan_title">Tu plan de acción</h2>
+    <p class="plan-sub" data-i18n="plan_sub">Marcá cada fix a medida que lo aplicás. Estimamos la mejora total al completarlos.</p>
+
+    <div class="progress">
+      <div class="progress-top">
+        <span class="pt-l"><span id="planDone">0</span> <span data-i18n="plan_of">de</span> <span id="planTotal">0</span> <span data-i18n="plan_completed">completados</span></span>
+        <span class="pt-r mono-num" id="planUplift">+0%</span>
+      </div>
+      <div class="pbar"><span id="planBar"></span></div>
+    </div>
+
+    <div id="planList"></div>
+
+    <div class="plan-cta">
+      <h3 data-i18n="plan_cta_title">¿Querés que lo apliquemos por vos?</h3>
+      <p data-i18n="plan_cta_sub">Agendá una auditoría completa y te dejamos la tienda optimizada.</p>
+      <button class="btn" data-i18n="plan_cta_btn" onclick="openModal()">Agendar auditoría completa</button>
+    </div>
+  </div>
+</section>
+
+<div class="footnote" data-i18n="footnote">Prototipo · CRO Audits · datos de demostración</div>
+
+<!-- SHARE MODAL -->
+<div class="modal-ov" id="shareModal">
+  <div class="modal" style="max-width:460px">
+    <div class="m-ico" style="background:var(--primary-soft);color:var(--primary-dark);margin:0 0 14px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"/></svg></div>
+    <h3 style="text-align:left" data-i18n="share_title">Compartí este diagnóstico</h3>
+    <p style="text-align:left" data-i18n="share_sub">Envialo antes de tu reunión: en vez de imaginar tu idea, la van a tocar.</p>
+    <div class="urlbox" style="box-shadow:none;margin:4px 0 0">
+      <input id="shareLink" type="text" readonly />
+      <button class="btn" id="copyBtn" data-i18n="share_copy" onclick="copyShareLink()">Copiar link</button>
+    </div>
+    <button class="btn ghost" style="width:100%;margin-top:10px" data-i18n="modal_btn" onclick="closeShare()">Entendido</button>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div class="modal-ov" id="modal">
+  <div class="modal">
+    <div class="m-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <h3 data-i18n="modal_title">¡Listo!</h3>
+    <p data-i18n="modal_sub">Recibimos tu solicitud. Te contactaremos para agendar tu auditoría completa.</p>
+    <button class="btn" data-i18n="modal_btn" onclick="closeModal()">Entendido</button>
+  </div>
+</div>
+
+<script>
+/* ============ i18n ============ */
+const I18N = {
+  es:{
+    nav_cta:"Nuevo diagnóstico",
+    hero_kicker:"◍ Diagnóstico de conversión con IA",
+    hero_title:"¿Por qué tu tienda Shopify no convierte?",
+    hero_sub:"Pegá la URL de tu tienda y en segundos te decimos exactamente qué frena tus ventas — y cómo arreglarlo, ordenado por impacto.",
+    hero_btn:"Diagnosticar",
+    trust1:"Sin instalar nada", trust2:"Resultados en segundos", trust3:"Basado en +40 auditorías reales",
+    scan_analyzing:"Analizando", scan_title:"Auditando tu tienda…",
+    res_diag_for:"Diagnóstico para", res_title:"Reporte de salud de conversión",
+    res_plan_btn:"Ver plan de acción →",
+    cats_title:"Salud por área",
+    score_sub:"Tu tienda tiene buenos cimientos, pero hay fugas de conversión claras y arreglables.",
+    fixes_title:"Fugas de conversión detectadas",
+    fixes_sub:"Ordenadas por impacto. Tocá una para ver el diagnóstico completo y cómo arreglarla.",
+    res_cta_audit:"Agendar auditoría completa", res_cta_plan:"Ver plan de acción",
+    back:"Volver al reporte",
+    d_problem:"El problema", d_why:"Por qué te cuesta ventas", d_fix:"La solución",
+    d_before:"Antes", d_after:"Después", d_uplift:"de mejora estimada en conversión al aplicar este fix",
+    plan_title:"Tu plan de acción",
+    plan_sub:"Marcá cada fix a medida que lo aplicás. Estimamos la mejora total al completarlos.",
+    plan_of:"de", plan_completed:"completados",
+    plan_cta_title:"¿Querés que lo apliquemos por vos?",
+    plan_cta_sub:"Agendá una auditoría completa y te dejamos la tienda optimizada.",
+    plan_cta_btn:"Agendar auditoría completa",
+    footnote:"Prototipo · CRO Audits · datos de demostración",
+    modal_title:"¡Listo!", modal_sub:"Recibimos tu solicitud. Te contactaremos para agendar tu auditoría completa.", modal_btn:"Entendido",
+    share_btn:"Compartir", share_title:"Compartí este diagnóstico",
+    share_sub:"Envialo antes de tu reunión: en vez de imaginar tu idea, la van a tocar.",
+    share_copy:"Copiar link", share_copied:"¡Copiado! ✓",
+    shared_banner:"Alguien compartió este diagnóstico con vos — recorrelo y reaccioná.",
+    impact:"Impacto", effort:"Esfuerzo", high:"Alto", mid:"Medio", low:"Bajo",
+    verdict_low:"Necesita cuidados intensivos", verdict_mid:"Sala de recuperación", verdict_high:"En buena forma",
+    scanning:"revisando…", ok:"ok"
+  },
+  en:{
+    nav_cta:"New diagnosis",
+    hero_kicker:"◍ AI conversion diagnosis",
+    hero_title:"Why isn't your Shopify store converting?",
+    hero_sub:"Paste your store URL and in seconds we tell you exactly what's blocking sales — and how to fix it, sorted by impact.",
+    hero_btn:"Diagnose",
+    trust1:"No install needed", trust2:"Results in seconds", trust3:"Based on 40+ real audits",
+    scan_analyzing:"Analyzing", scan_title:"Auditing your store…",
+    res_diag_for:"Diagnosis for", res_title:"Conversion health report",
+    res_plan_btn:"See action plan →",
+    cats_title:"Health by area",
+    score_sub:"Your store has solid foundations, but there are clear, fixable conversion leaks.",
+    fixes_title:"Conversion leaks detected",
+    fixes_sub:"Sorted by impact. Tap one to see the full diagnosis and how to fix it.",
+    res_cta_audit:"Book a full audit", res_cta_plan:"See action plan",
+    back:"Back to report",
+    d_problem:"The problem", d_why:"Why it costs you sales", d_fix:"The fix",
+    d_before:"Before", d_after:"After", d_uplift:"estimated conversion uplift from this fix",
+    plan_title:"Your action plan",
+    plan_sub:"Check off each fix as you apply it. We estimate the total uplift when complete.",
+    plan_of:"of", plan_completed:"completed",
+    plan_cta_title:"Want us to do it for you?",
+    plan_cta_sub:"Book a full audit and we'll hand back your store optimized.",
+    plan_cta_btn:"Book a full audit",
+    footnote:"Prototype · CRO Audits · demo data",
+    modal_title:"Done!", modal_sub:"We got your request. We'll reach out to schedule your full audit.", modal_btn:"Got it",
+    share_btn:"Share", share_title:"Share this diagnosis",
+    share_sub:"Send it before your meeting: instead of imagining your idea, they'll touch it.",
+    share_copy:"Copy link", share_copied:"Copied! ✓",
+    shared_banner:"Someone shared this diagnosis with you — walk through it and react.",
+    impact:"Impact", effort:"Effort", high:"High", mid:"Medium", low:"Low",
+    verdict_low:"Needs intensive care", verdict_mid:"Recovery room", verdict_high:"In good shape",
+    scanning:"scanning…", ok:"ok"
+  }
+};
+
+/* ============ Data (bilingual) ============ */
+const CATS = [
+  { key:"speed",   es:"Velocidad", en:"Speed" },
+  { key:"checkout",es:"Checkout",  en:"Checkout" },
+  { key:"mobile",  es:"Mobile",    en:"Mobile" },
+  { key:"trust",   es:"Confianza", en:"Trust" },
+  { key:"pdp",     es:"Página de producto", en:"Product page" },
+  { key:"seo",     es:"SEO",       en:"SEO" }
+];
+
+const FIXES = [
+  {
+    sev:"critical", impact:"high", effort:"mid", uplift:18,
+    title:{es:"Checkout de varios pasos",en:"Multi-step checkout"},
+    desc:{es:"Cada paso extra pierde compradores.",en:"Every extra step loses buyers."},
+    problem:{es:"Tu checkout obliga a pasar por 3 pantallas antes de pagar. En mobile, cada campo y cada clic extra es una puerta de salida.",en:"Your checkout forces buyers through 3 screens before paying. On mobile, every extra field and click is an exit."},
+    why:{es:"El abandono de carrito promedio ronda el 70%, y buena parte ocurre por fricción en el checkout. Menos pasos = más ventas cerradas.",en:"Average cart abandonment is around 70%, much of it from checkout friction. Fewer steps = more completed sales."},
+    fix:{es:"Pasá a un checkout de una sola página o activá el checkout acelerado (Shop Pay). Pedí solo lo indispensable.",en:"Move to a single-page checkout or enable accelerated checkout (Shop Pay). Ask only for the essentials."},
+    before:{es:"3 pantallas, 11 campos, sin pago express.",en:"3 screens, 11 fields, no express pay."},
+    after:{es:"1 pantalla, 6 campos, Shop Pay visible.",en:"1 screen, 6 fields, Shop Pay upfront."}
+  },
+  {
+    sev:"critical", impact:"high", effort:"low", uplift:12,
+    title:{es:"Imágenes de producto muy pesadas",en:"Heavy product images"},
+    desc:{es:"La página carga lento y la gente se va.",en:"The page loads slow and people bounce."},
+    problem:{es:"Tus imágenes principales pesan varios MB y el LCP supera los 4 segundos en mobile.",en:"Your hero images weigh several MB and LCP is over 4s on mobile."},
+    why:{es:"Cada segundo extra de carga puede bajar la conversión ~7%. El 53% abandona si tarda más de 3s.",en:"Each extra second of load can cut conversion ~7%. 53% leave if it takes over 3s."},
+    fix:{es:"Comprimí y serví en WebP, con lazy-load y tamaños responsive. Priorizá la imagen del hero.",en:"Compress and serve WebP, with lazy-load and responsive sizes. Prioritize the hero image."},
+    before:{es:"LCP 4.6s · imágenes de 2–3 MB.",en:"LCP 4.6s · 2–3 MB images."},
+    after:{es:"LCP 1.9s · imágenes < 300 KB.",en:"LCP 1.9s · images < 300 KB."}
+  },
+  {
+    sev:"warn", impact:"high", effort:"low", uplift:9,
+    title:{es:"Sin métodos de pago locales",en:"No local payment methods"},
+    desc:{es:"Falta contra entrega y billeteras locales.",en:"Missing cash-on-delivery and local wallets."},
+    problem:{es:"Solo ofrecés tarjeta. En tu mercado, mucha gente no compra online sin contra entrega o transferencia.",en:"You only offer card. In your market, many won't buy online without cash-on-delivery or transfer."},
+    why:{es:"Ofrecer el método de pago que tu cliente ya usa elimina la barrera principal de la primera compra.",en:"Offering the payment method your customer already uses removes the main first-purchase barrier."},
+    fix:{es:"Sumá contra entrega, transferencia y, si aplica, la billetera local más usada. Mostralos en el checkout.",en:"Add cash-on-delivery, transfer and, if relevant, the most-used local wallet. Show them at checkout."},
+    before:{es:"1 método (tarjeta).",en:"1 method (card)."},
+    after:{es:"4 métodos, incluido contra entrega.",en:"4 methods, including cash-on-delivery."}
+  },
+  {
+    sev:"warn", impact:"mid", effort:"low", uplift:7,
+    title:{es:"Falta prueba social en la PDP",en:"No social proof on the PDP"},
+    desc:{es:"No hay reseñas ni señales de confianza.",en:"No reviews or trust signals."},
+    problem:{es:"La página de producto no muestra reseñas, calificaciones ni fotos de clientes reales.",en:"The product page shows no reviews, ratings or real customer photos."},
+    why:{es:"La prueba social reduce la incertidumbre; los productos con reseñas visibles convierten notablemente mejor.",en:"Social proof reduces uncertainty; products with visible reviews convert notably better."},
+    fix:{es:"Agregá reseñas con estrellas, fotos de clientes y un contador de ventas o stock.",en:"Add star reviews, customer photos and a sales or stock counter."},
+    before:{es:"0 reseñas visibles.",en:"0 visible reviews."},
+    after:{es:"Reseñas + fotos reales sobre el botón de compra.",en:"Reviews + real photos above the buy button."}
+  },
+  {
+    sev:"warn", impact:"mid", effort:"mid", uplift:6,
+    title:{es:"CTA de compra poco visible en mobile",en:"Weak buy CTA on mobile"},
+    desc:{es:"El botón 'Agregar al carrito' se pierde.",en:"The 'Add to cart' button gets lost."},
+    problem:{es:"En mobile hay que hacer scroll para encontrar el botón de compra y no queda fijo.",en:"On mobile you must scroll to find the buy button and it isn't sticky."},
+    why:{es:"Si el usuario no ve el CTA sin esfuerzo, no compra. La acción principal debe estar siempre a la vista.",en:"If users don't see the CTA effortlessly, they don't buy. The primary action must stay in view."},
+    fix:{es:"Fijá una barra de compra pegajosa (sticky) en mobile con precio y 'Agregar al carrito' siempre visibles.",en:"Add a sticky buy bar on mobile with price and 'Add to cart' always visible."},
+    before:{es:"CTA bajo el pliegue, no fijo.",en:"CTA below the fold, not sticky."},
+    after:{es:"Barra de compra fija abajo.",en:"Sticky buy bar at the bottom."}
+  },
+  {
+    sev:"good", impact:"low", effort:"low", uplift:3,
+    title:{es:"Colecciones delgadas y SEO",en:"Thin collections & SEO"},
+    desc:{es:"Páginas sin texto ni canonical.",en:"Pages with no copy or canonical."},
+    problem:{es:"Varias colecciones no tienen descripción y hay URLs duplicadas sin etiqueta canonical.",en:"Several collections lack descriptions and there are duplicate URLs without a canonical tag."},
+    why:{es:"Menos tráfico orgánico calificado = menos ventas 'gratis'. El SEO es conversión a largo plazo.",en:"Less qualified organic traffic = fewer 'free' sales. SEO is long-term conversion."},
+    fix:{es:"Agregá texto único a cada colección y canonical a las URLs duplicadas.",en:"Add unique copy to each collection and canonical tags to duplicate URLs."},
+    before:{es:"Colecciones sin texto, /en/ duplicado.",en:"Collections with no copy, duplicate /en/."},
+    after:{es:"Descripciones únicas + canonical correcto.",en:"Unique descriptions + correct canonical."}
+  }
+];
+
+/* ============ State ============ */
+let lang = "es";
+let score = 0;
+let catScores = {};
+let doneTasks = {};
+
+function t(k){ return I18N[lang][k] || k; }
+function hashStr(s){ let h=7; for(let i=0;i<s.length;i++){ h=(h*31 + s.charCodeAt(i))>>>0; } return h; }
+
+/* ============ Navigation ============ */
+function go(name){
+  document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+  document.getElementById("s-"+name).classList.add("active");
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function fillUrl(u){ document.getElementById("urlInput").value = u; }
+
+function currentTarget(){
+  let u = (document.getElementById("urlInput").value || "mitienda.myshopify.com").trim();
+  return u.replace(/^https?:\/\//,'').replace(/\/$/,'');
+}
+
+/* ============ Scan ============ */
+function startScan(){
+  const target = currentTarget();
+  document.getElementById("scanTarget").textContent = target;
+  go("scan");
+  const list = document.getElementById("scanList");
+  const bar = document.getElementById("scanBar");
+  list.innerHTML = "";
+  const items = CATS.map(c=>({label:c[lang]}));
+  items.forEach((it,i)=>{
+    const row = document.createElement("div");
+    row.className="scan-item"; row.id="scan-"+i;
+    row.innerHTML = '<span class="si-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span><span class="si-label">'+it.label+'</span><span class="si-status">'+t("scanning")+'</span>';
+    list.appendChild(row);
+  });
+  let i=0;
+  const step=()=>{
+    if(i>0){ const p=document.getElementById("scan-"+(i-1)); p.classList.remove("active"); p.classList.add("done"); p.querySelector(".si-status").textContent=t("ok"); }
+    if(i<items.length){
+      document.getElementById("scan-"+i).classList.add("active");
+      bar.style.width = Math.round(((i+1)/items.length)*100)+"%";
+      i++;
+      setTimeout(step, 520);
+    } else {
+      setTimeout(()=>{ computeResults(target); go("results"); }, 480);
+    }
+  };
+  setTimeout(step, 300);
+}
+
+/* ============ Results ============ */
+function computeResults(target){
+  const h = hashStr(target);
+  score = 55 + (h % 22); // 55–76
+  const gauge = document.getElementById("gaugeArc");
+  const C = 515; // ~2πr, r=82
+  const off = C - (C*score/100);
+  const color = score<50 ? getCss("--critical") : (score<70 ? getCss("--warn") : getCss("--good"));
+  gauge.setAttribute("stroke", color);
+  // animate
+  let cur=0; const tick=()=>{ cur+=Math.max(1,Math.round((score-cur)/6)); if(cur>=score)cur=score; document.getElementById("scoreNum").textContent=cur; gauge.style.strokeDashoffset = (C-(C*cur/100)); if(cur<score) requestAnimationFrame(tick); };
+  gauge.style.strokeDashoffset = C; requestAnimationFrame(tick);
+  const v = document.getElementById("scoreVerdict");
+  v.textContent = score<60? t("verdict_low") : (score<72? t("verdict_mid") : t("verdict_high"));
+  v.style.color = color;
+  document.getElementById("resTarget").textContent = target;
+
+  // category scores
+  catScores = {};
+  CATS.forEach((c,idx)=>{ catScores[c.key] = 42 + ((hashStr(target+c.key)+idx*13) % 52); });
+  renderCats();
+  renderFixes();
+}
+function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function renderCats(){
+  const el = document.getElementById("catsList"); el.innerHTML="";
+  CATS.forEach(c=>{
+    const sc = catScores[c.key];
+    const col = sc<50? getCss("--critical") : (sc<70? getCss("--warn") : getCss("--good"));
+    const row=document.createElement("div"); row.className="cat";
+    row.innerHTML='<div class="cat-top"><b>'+c[lang]+'</b><span class="cscore" style="color:'+col+'">'+sc+'</span></div><div class="cbar"><span style="width:'+sc+'%;background:'+col+'"></span></div>';
+    el.appendChild(row);
+  });
+}
+
+function renderFixes(){
+  const el = document.getElementById("fixesList"); el.innerHTML="";
+  FIXES.forEach((f,idx)=>{
+    const b=document.createElement("button"); b.className="fix"; b.onclick=()=>openDetail(idx);
+    b.innerHTML =
+      '<span class="sev '+f.sev+'"></span>'+
+      '<span class="fix-main"><span class="ft">'+f.title[lang]+'</span><span class="fd">'+f.desc[lang]+'</span></span>'+
+      '<span class="tags"><span class="tag impact">'+t("impact")+': '+t(f.impact)+'</span><span class="tag effort">'+t("effort")+': '+t(f.effort)+'</span></span>'+
+      '<span class="arr"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"/></svg></span>';
+    el.appendChild(b);
+  });
+}
+
+/* ============ Detail ============ */
+function openDetail(idx){
+  const f = FIXES[idx];
+  document.getElementById("dTitle").textContent = f.title[lang];
+  document.getElementById("dBadges").innerHTML =
+    '<span class="tag impact">'+t("impact")+': '+t(f.impact)+'</span><span class="tag effort">'+t("effort")+': '+t(f.effort)+'</span>';
+  document.getElementById("dProblem").textContent = f.problem[lang];
+  document.getElementById("dWhy").textContent = f.why[lang];
+  document.getElementById("dFix").textContent = f.fix[lang];
+  document.getElementById("dBefore").textContent = f.before[lang];
+  document.getElementById("dAfter").textContent = f.after[lang];
+  document.getElementById("dUplift").textContent = "+"+f.uplift+"%";
+  go("detail");
+}
+
+/* ============ Plan ============ */
+function renderPlan(){
+  const el = document.getElementById("planList"); el.innerHTML="";
+  FIXES.forEach((f,idx)=>{
+    const done = !!doneTasks[idx];
+    const row=document.createElement("div"); row.className="task"+(done?" done":""); row.onclick=()=>toggleTask(idx);
+    row.innerHTML='<span class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></span>'+
+      '<span><span class="tk-title">'+f.title[lang]+'</span><span class="tk-meta">'+t("impact")+': '+t(f.impact)+' · +'+f.uplift+'%</span></span>';
+    el.appendChild(row);
+  });
+  updatePlanProgress();
+}
+function toggleTask(idx){ doneTasks[idx]=!doneTasks[idx]; renderPlan(); }
+function updatePlanProgress(){
+  const total = FIXES.length;
+  let done=0, uplift=0;
+  FIXES.forEach((f,idx)=>{ if(doneTasks[idx]){done++; uplift+=f.uplift;} });
+  document.getElementById("planDone").textContent = done;
+  document.getElementById("planTotal").textContent = total;
+  document.getElementById("planUplift").textContent = "+"+uplift+"%";
+  document.getElementById("planBar").style.width = Math.round(done/total*100)+"%";
+}
+
+/* ============ Modal ============ */
+function openModal(){ document.getElementById("modal").classList.add("show"); }
+function closeModal(){ document.getElementById("modal").classList.remove("show"); }
+
+/* ============ Share ============ */
+function openShare(){
+  const target = document.getElementById("resTarget").textContent || currentTarget();
+  const base = window.location.href.split('?')[0];
+  document.getElementById("shareLink").value = base + '?shared=1&store=' + encodeURIComponent(target);
+  document.getElementById("copyBtn").textContent = t("share_copy");
+  document.getElementById("shareModal").classList.add("show");
+}
+function closeShare(){ document.getElementById("shareModal").classList.remove("show"); }
+function copyShareLink(){
+  const inp = document.getElementById("shareLink");
+  inp.select(); inp.setSelectionRange(0, 99999);
+  try { navigator.clipboard.writeText(inp.value); } catch(e){ try { document.execCommand('copy'); } catch(_){} }
+  document.getElementById("copyBtn").textContent = t("share_copied");
+}
+
+/* ============ Lang ============ */
+function toggleLang(){
+  lang = lang==="es" ? "en" : "es";
+  document.getElementById("langBtn").textContent = lang==="es" ? "EN" : "ES";
+  document.documentElement.lang = lang;
+  applyLang();
+}
+function applyLang(){
+  document.querySelectorAll("[data-i18n]").forEach(el=>{ el.textContent = t(el.getAttribute("data-i18n")); });
+  // re-render dynamic pieces if data exists
+  if(Object.keys(catScores).length){ renderCats(); renderFixes(); }
+  renderPlan();
+  const v=document.getElementById("scoreVerdict");
+  if(score){ v.textContent = score<60? t("verdict_low") : (score<72? t("verdict_mid") : t("verdict_high")); }
+}
+
+/* init */
+(function(){
+  const params = new URLSearchParams(window.location.search);
+  const store = params.get('store');
+  const shared = params.get('shared');
+  applyLang();
+  renderPlan();
+  if(store){
+    const target = store.replace(/^https?:\/\//,'').replace(/\/$/,'');
+    document.getElementById("urlInput").value = target;
+    computeResults(target);
+    go("results");
+  }
+  if(shared === '1'){ document.getElementById("sharedBar").classList.add("show"); }
+})();
+</script>
+</body>
+</html>
